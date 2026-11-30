@@ -78,7 +78,8 @@ def main():
 
     # Table 1: data by year
     df = E.load(ROOT / 'data')
-    roles = {2020: ('train', 'train'), 2021: ('validate', 'train, validate'), 2022: ('validate', 'train, validate'),
+    roles = {2020: ('train', 'train'), 2021: ('train, validate', 'train, validate'),
+             2022: ('train, validate', 'train, validate'),
              2023: ('test', 'train, validate'), 2024: ('---', 'test'), 2025: ('---', 'test')}
     rows = []
     for y, g in df.groupby('year'):
@@ -99,6 +100,14 @@ def main():
     k = old['selected']['kNN']
     rows.append(vrow('$k$NN (selected)', f'$p={k["p"]}$, $k={k["k"]}$', k['quarters']))
     tables['tab_cv2023'] = tabular('llccc', 'Forecast & Setting & RMSE (bp) & $D$ per quarter (bp) & Quarters won', rows)
+
+    differences = [np.array(old['selected'][name]['quarters']) - zero for name in ('Mean', 'OLS', 'kNN')]
+    rows = [
+        ' & '.join([fold['quarter'], num(zero_rmse), *(num(d, sign=True) for d in ds)])
+        for fold, zero_rmse, *ds in zip(old['validation_quarters'], zero, *differences)
+    ]
+    tables['tab_cv2023_quarters'] = tabular(
+        'lcccc', 'Quarter & Zero-change RMSE & Training mean $D$ & OLS $D$ & $k$NN $D$', rows)
 
     # Table 3: 2023 test
     t = old['test']
@@ -141,11 +150,19 @@ def main():
     # Appendix table: training from 2020 vs 2021, same eight validation quarters (2022-2023)
     cmp = json.loads((ROOT / 'results' / 'train_start_comparison.json').read_text())
     a, b = cmp['by_start']['2020'], cmp['by_start']['2021']
-    rows = [f'Zero change (benchmark) & --- & {num(a["zero"]["mean"])} & {num(b["zero"]["mean"])} & --- & ---']
+    validations = [json.loads((ROOT / 'results' / f'validation_{year}.json').read_text())['validation']
+                   for year in (2020, 2021)]
+    positions = [[v['quarters'].index(q) for q in cmp['quarters']] for v in validations]
+    rows = [f'Zero change (benchmark) & --- & {pm(a["zero"]["mean"], a["zero"]["sd"])} & '
+            f'{pm(b["zero"]["mean"], b["zero"]["sd"])} & $0$ & $0$ / $0$']
     for name in ['Training mean'] + ORDER[:-1]:
         x, y = a['best'][name], b['best'][name]
-        rows.append(f'{LABEL[name]} & {inputs(name)} & {num(x["mean"])} & {num(y["mean"])} & {num(y["mean"] - x["mean"], True)} '
-                    f'& {num(x["paired_mean"], True)} / {num(y["paired_mean"], True)}')
+        r20, r21 = [np.array(v['validation'][name][E.key(s['params'])]['quarters'])[i]
+                    for v, s, i in zip(validations, (x, y), positions)]
+        d = r21 - r20
+        rows.append(f'{LABEL[name]} & {inputs(name)} & {pm(x["mean"], x["sd"])} & {pm(y["mean"], y["sd"])} & '
+                    f'{pm(d.mean(), d.std(ddof=1), True)} & '
+                    f'{pm(x["paired_mean"], x["paired_sd"], True)} / {pm(y["paired_mean"], y["paired_sd"], True)}')
     tables['tab_trainstart'] = tabular('llcccc', 'Model & Inputs & From 2020 & From 2021 & Difference & $D$ vs zero (2020 / 2021)', rows)
 
     for name, body in tables.items():
@@ -171,6 +188,7 @@ def main():
     lim = np.abs(allq).max() * 1.35
     a2.set_ylim(-lim, lim * 1.25)
     a2.set_xticks(x, [q.replace('Q', '\nQ') for q in qs])
+    a2.set_xlabel('Validation quarter')
     for a in (a1, a2):
         a.spines[['top', 'right']].set_visible(False)
         a.grid(axis='y', color=GRID, lw=0.5)
@@ -197,6 +215,7 @@ def main():
     ax.set_yticks(ys, [PLOT_LABEL[n] for n in ORDER])
     ax.get_yticklabels()[0].set_fontweight('bold')
     ax.set_xlabel('$D$ = RMSE(model) $-$ RMSE(zero change), bp   (left of 0: model beats the random walk)')
+    ax.set_ylabel('Forecast')
     ax.spines[['top', 'right', 'left']].set_visible(False)
     ax.tick_params(axis='y', length=0)
     ax.grid(axis='x', color=GRID, lw=0.5)
