@@ -1,0 +1,260 @@
+\documentclass{article}
+% NeurIPS 2026 style; [preprint] shows author names.
+\usepackage[preprint]{neurips_2026}
+\makeatletter
+\renewcommand{\@noticestring}{ESE 5420 Final Project, University of Pennsylvania. Updated draft, November 2026.}
+\makeatother
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\setlist{nosep}
+\graphicspath{{figures/}}
+
+\newcommand{\RMSE}{\operatorname{RMSE}}
+\newcommand{\gentable}[2][\small]{{#1\setlength{\tabcolsep}{4pt}\input{generated/#2}}}
+
+\title{Can Lagged Yield Changes Beat a Random Walk?\\
+One-Day Forecasts of the 10-Year U.S.\ Treasury Yield}
+
+\author{%
+  Jonah Engelmann \qquad Leo Gordon \qquad Malcolm Siljehag Alencar \\
+  \textmd{University of Pennsylvania, ESE 5420}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Can recent yield changes and yield-curve information reduce one-day-ahead root mean squared error (RMSE) for the 10-year U.S.\ Treasury yield relative to a zero-change forecast in 2024--2025? Linear and nonlinear models are tuned on expanding training windows through 2023. The prespecified primary comparison pairs zero change with a lasso fitted to lagged changes at three maturities, two yield spreads, and recent volatility. Across 499 held-out trading days, the lasso's RMSE is 0.003 basis points (bp) higher, with a 95\% paired block-bootstrap interval of $[-0.017, 0.021]$\,bp. The interval includes zero, and its lower endpoint corresponds to a reduction of about 0.3\% of the benchmark RMSE for this fitted model. The lasso sets all 18 feature coefficients to zero. All seven secondary intervals also include zero.
+\end{abstract}
+
+\section{Introduction}
+The 10-year Treasury yield is a benchmark for long-term borrowing costs. A driftless random walk forecasts zero change in the yield from one trading day to the next. The RMSE difference relative to zero change measures whether forecasts based on recent yield movements improve on that benchmark.
+
+In an earlier evaluation on 2023, ordinary least squares (OLS) on lagged 10-year changes performed about as well as zero change. The 2024--2025 holdout tests a wider set of models and predictors, including other maturities, yield spreads, and recent volatility. OLS serves as the course baseline and the training mean as a constant-drift forecast. The other models are ridge, lasso, $k$-nearest neighbors ($k$NN), and random forests.
+
+\section{Related work}
+\paragraph{The random walk benchmark.}
+\citet{meese1983} found that a random walk forecast major exchange rates at least as well as the structural models they tested. For the term structure, \citet{duffee2002} found that completely affine models forecast Treasury yields worse than a random walk, while a more flexible specification improved their forecasts. \citet{diebold2006} found that dynamic Nelson--Siegel forecasts improved more over their benchmarks at twelve months than at one month.
+
+\paragraph{Out-of-sample predictability.}
+\citet{welch2008} found weak out-of-sample performance for many equity-premium predictors. \citet{campbell2008} found that small forecast improvements can have economic value. Machine learning has improved forecasts of monthly stock returns \citep{gu2020} and one-year Treasury bond excess returns \citep{bianchi2021}. The target here is the next trading day's change in one par yield.
+
+\paragraph{Evaluation.}
+\citet{bergmeir2012} compare evaluation designs for time-series predictors, including blocked cross-validation. The expanding-window evaluation here restricts training to observations available before the forecast. Paired forecast errors allow comparisons on the same days \citep{diebold1995}. Prespecifying the primary comparison reduces the risk of overstating evidence after multiple comparisons \citep{white2000}.
+
+\section{Data}\label{sec:data}
+\paragraph{Data.}
+The U.S.\ Treasury's daily par yield curve files provide 1,500 observations from 2 January 2020 to 31 December 2025 (Table~\ref{tab:data}). The 2-, 10-, and 30-year series have unique dates and no missing values \citep{treasury2020,treasury2024}. Daily changes are differences between consecutive trading-day yields.
+
+\begin{table}[t]
+  \caption{Coverage and role of each year, with zero-change RMSE in bp. The first 2020 observation has no prior yield in this sample. The first change of each later year uses the preceding year's last yield.}
+  \label{tab:data}
+  \centering
+  \gentable{tab_data}
+\end{table}
+
+\paragraph{Training start.}
+The Treasury archive extends to 1990. The sample starts in January 2020 to cover the weeks leading up to the COVID-19 shock in the Treasury market and the Federal Reserve's emergency response in March \citep{fed2020}. On the eight common pre-test validation quarters, the 2020 and 2021 starts differed by at most 0.018\,bp in mean RMSE after separate tuning (Appendix~\ref{app:start}). The 2020 start retains four additional validation quarters.
+
+\paragraph{Target and inputs.}
+Let $r^{(m)}_t$ be the $m$-year par yield in percent on trading day $t$. The target $y_t$ is the daily change of the 10-year yield in bp. The basic inputs are its last $p$ changes:
+\begin{equation}
+  y_t = 100\big(r^{(10)}_t - r^{(10)}_{t-1}\big), \qquad x_t^{(p)} = (y_{t-1}, \ldots, y_{t-p})^\top \in \mathbb{R}^p .
+  \label{eq:features}
+\end{equation}
+The rich inputs add the last $p$ changes at the 2- and 30-year maturities, the previous trading day's 10-year minus 2-year and 30-year minus 10-year spreads, and the sample standard deviation of $y_{t-20},\ldots,y_{t-1}$. The resulting $3p+3$ features use data available by the end of day $t-1$.
+
+\section{Methods}\label{sec:methods}
+\paragraph{Benchmarks and linear models.}
+Zero change sets $\widehat y_t=0$, equivalent to ARIMA$(0,1,0)$ without drift for the yield level. The training mean sets $\widehat y_t$ to the average change over the training rows eligible for that forecast. The course baseline is OLS on 10-year lags, $\widehat y_t = \widehat\beta_0 + \widehat\beta^\top x_t^{(p)}$. It is an AR$(p)$ model for daily changes or ARIMA$(p,1,0)$ with drift for the yield level. Ridge \citep{hoerl1970} and lasso \citep{tibshirani1996} fit the rich inputs with $\ell_2$ and $\ell_1$ penalties respectively and with an unpenalized intercept. Their input means and standard deviations are estimated inside each training window.
+
+\paragraph{Flexible models.}
+The $k$NN model uses Euclidean distance on inputs scaled by their training standard deviations. Whole-bp yield changes produce frequent ties. With $p=2$ and $k=3$, scikit-learn's brute-force, KD-tree, and ball-tree searches produced 2023 forecasts that differed by up to 6\,bp. Let $\mathcal N_{<}$ contain training days strictly closer than the $k$th distance and let $\mathcal T$ contain all days tied at that distance. The forecast averages over all valid sets of $k$ neighbors:
+\begin{equation}
+  \widehat y_t = \frac1k \Big( \sum_{i \in \mathcal N_{<}} y_i + \frac{k - |\mathcal N_{<}|}{|\mathcal T|} \sum_{i \in \mathcal T} y_i \Big).
+  \label{eq:knn}
+\end{equation}
+The flexible comparisons also fit a random forest on each input set \citep{breiman2001}. Each forest forecast averages five 100-tree forests with fixed seeds 0--4.
+
+\section{Experiments}\label{sec:setup}
+\paragraph{Chronological evaluation.}
+The 2023 evaluation tunes OLS and tie-aware $k$NN over the eight quarters of 2021--2022, refits through 2022, and compares forecasts on 250 trading days in 2023, including the training mean. Because those outcomes had already been examined, 2023 is part of development for the final comparison. The final models are tuned over the twelve quarters of 2021--2023 and refitted through 2023. The holdout contains 250 days in 2024 and 249 in 2025. Repository commit \texttt{9f6d56a} records the primary comparison and selected settings on 27 November 2026, before the single held-out evaluation.
+
+\paragraph{Tuning and forecast-time information.}
+Each validation quarter uses a model fitted only on preceding dates. All models are scored on the same days within each split. Scaling and model fitting, including lasso feature selection, use only the current training window. The first eligible fitting day depends on the lag length and the rich features require a 20-change history. The lowest mean quarterly RMSE determines each model's setting, using the grids and tie-breaks in Appendix~\ref{app:grids}. Forecasts can use earlier test-day observations as lagged inputs. Model parameters and scaling remain fixed throughout the test period.
+
+\paragraph{Metric and uncertainty.}
+For model $m$, let $D_m=\RMSE_m-\RMSE_0$, where $\RMSE_m=\sqrt{n^{-1}\sum_t (y_t-\widehat y_{m,t})^2}$ and $0$ denotes zero change. Negative $D_m$ favors the model. Validation summaries give means and sample standard deviations across quarters. The paired circular block bootstrap resamples the same days for each model and the benchmark \citep{kunsch1989,politis1992}. Each of 10,000 replicates draws 20-day blocks with replacement, allowing blocks to wrap at the sample boundary, truncates the resulting series to $n$ days, and recomputes $D_m$. The 2.5th and 97.5th percentiles define the 95\% interval. Sensitivity checks use 10- and 30-day blocks with 5,000 resamples each. The primary result supports improvement if the full interval lies below zero. The seven secondary pooled comparisons have Bonferroni-adjusted intervals at level $1-0.05/7$. Year-specific intervals are descriptive.
+
+\paragraph{Reproducibility.}
+The \href{https://github.com/lourinhos/treasuries}{project repository} contains the analysis and data for the earlier study. The final analysis uses the committed protocol in \texttt{PREREGISTRATION.md}, the scripts in \texttt{src/}, and the saved estimates in \texttt{results/}. The bootstrap uses seed 5420.
+
+\section{Results}\label{sec:results}
+\subsection{2023 study}
+In validation, the selected model in each family has a positive average RMSE difference versus zero change (Table~\ref{tab:cv2023}). On the held-out year, OLS has $D=+0.025$\,bp with a 95\% interval of $[-0.018,0.066]$\,bp. Its lower endpoint corresponds to an improvement of about 0.24\% of the benchmark RMSE (7.461\,bp). The OLS intercept of 0.269\,bp is close to the training-mean forecast of 0.278\,bp, and the interval for the training mean also includes zero (Table~\ref{tab:test2023}). The corrected $k$NN has higher error than zero change, with $D=+0.106$\,bp and an interval of $[0.013,0.194]$\,bp. Its intervals with 10- and 30-day blocks also lie above zero ($[0.009,0.199]$ and $[0.009,0.197]$\,bp).
+
+\begin{table}[t]
+  \caption{The 2023 study's validation results. The upper panel summarizes the eight quarters of 2021--2022 as mean $\pm$ sample standard deviation. The lower panel gives the quarter-level results for the selected models. All errors and paired differences from zero change ($D$) are in bp.}
+  \label{tab:cv2023}
+  \centering
+  \gentable[\footnotesize]{tab_cv2023}\par\smallskip
+  \gentable[\footnotesize]{tab_cv2023_quarters}
+\end{table}
+
+\begin{table}[t]
+  \caption{Held-out 2023 results on 250 trading days. RMSE, paired differences, and 95\% intervals are in bp. Intervals use 20-day paired circular bootstrap blocks. A negative $D$ favors the model.}
+  \label{tab:test2023}
+  \centering
+  \gentable{tab_test2023}
+\end{table}
+
+\subsection{2024--2025 study}
+\paragraph{Validation.}
+On average across the twelve quarters, the selected forecasts have slightly higher RMSE than zero change, with gaps ranging from $+0.001$ to $+0.022$\,bp and quarterly standard deviations for those gaps of 0.035--0.054\,bp (Table~\ref{tab:cvfinal}). Both $k$NN variants select $k=320$ and both forests select a minimum leaf size of 160, the largest values in their grids. Ridge and lasso select relatively large penalties.
+
+\begin{table}[t]
+  \caption{Model selection over the twelve expanding validation quarters of 2021--2023. RMSE and paired $D$ are mean $\pm$ sample standard deviation in bp. The last column counts quarters with negative $D$.}
+  \label{tab:cvfinal}
+  \centering
+  \gentable[\footnotesize]{tab_cvfinal}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{validation_quarters.pdf}
+  \caption{Validation by quarter in the final study. The upper panel shows zero-change RMSE. The lower panel shows paired model differences from zero change, with a band spanning the eight forecasts and lines for OLS and the primary lasso.}
+  \label{fig:validation}
+\end{figure}
+
+\paragraph{Primary comparison.}
+The pooled lasso difference is $+0.003$\,bp (95\% interval $[-0.017,0.021]$\,bp). The interval includes both a small improvement and a small deterioration, so the result is inconclusive under the pre-specified rule. Its lower endpoint corresponds to about 0.3\% of the benchmark RMSE of 5.338\,bp. The conclusion is consistent for 10- and 30-day blocks, with intervals of $[-0.017,0.022]$ and $[-0.017,0.021]$\,bp. Refitted through 2023, the lasso assigns zero coefficients to all 18 inputs and predicts a constant 0.242\,bp, the mean over its eligible rows.
+
+\begin{table}[t]
+  \caption{Results on the 499 held-out days in 2024--2025. RMSE, differences, and intervals are in bp. The seven pooled secondary comparisons each have a 95\% paired interval and a Bonferroni-adjusted interval. Year-specific intervals appear in Figure~\ref{fig:key}.}
+  \label{tab:testfinal}
+  \centering
+  {\small\setlength{\tabcolsep}{1.75pt}\input{generated/tab_testfinal}}
+\end{table}
+
+\paragraph{Secondary comparisons.}
+The forest and $k$NN using 10-year lags have the lowest point estimates of $D$, at $-0.013$\,bp (95\% interval $[-0.036,0.011]$) and $-0.009$\,bp ($[-0.034,0.016]$), respectively. The 10-year forest's point estimates across the five seeds range from $-0.014$ to $-0.011$\,bp, while the rich forest's range is $-0.003$ to $+0.006$\,bp. Every pooled interval includes zero, with and without the multiplicity adjustment (Table~\ref{tab:testfinal}). Every year-specific interval includes zero (Figure~\ref{fig:key}). The training mean has a negative point estimate in 2024 and a positive one in 2025, consistent with the different signs of the average daily yield move.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.91\linewidth]{test_differences.pdf}
+  \caption{Test RMSE differences for 2024, 2025, and both years pooled. Points show $D$ and horizontal bars show 95\% paired circular block-bootstrap intervals. Values to the left of zero favor the model. The pooled rich-input lasso comparison (top) is primary.}
+  \label{fig:key}
+\end{figure}
+
+\section{Discussion and limitations}
+The primary interval describes the fitted lasso on the held-out period. The flexible models were tuned separately for the two input sets, and the linear models differ by input set. Model and tuning choices can therefore influence the comparisons between feature sets.
+
+Validation RMSE varies more across quarters than across models within a quarter (Figure~\ref{fig:validation}). ARCH and GARCH models \citep{engle1982,bollerslev1986} address a separate forecasting target, conditional volatility.
+
+The test covers two calendar years, one maturity, and one trading-day horizon. The analysis leaves open whether a structural break occurred in 2020 or whether pre-2020 data would improve forecasts. The circular bootstrap preserves dependence within blocks and treats those blocks as exchangeable across the test period, an approximation if volatility shifts. Its intervals condition on the selected fits and exclude training and tuning uncertainty. RMSE measures point forecast accuracy.
+
+\section{Conclusion}
+The 2024--2025 holdout provides no evidence that the models tested reduce one-day-ahead 10-year Treasury yield RMSE relative to zero change. The prespecified lasso uses only its intercept and has $D=+0.003$\,bp with a 95\% interval of $[-0.017,0.021]$\,bp. All secondary intervals also include zero.
+
+\clearpage
+\begin{ack}
+The authors thank Professor Victor Preciado for feedback on the early drafts and discussion on the content.
+
+\textbf{Author contributions.}
+Malcolm Siljehag Alencar led preparation of the Treasury data and initial baseline analysis. Jonah Engelmann drafted the early manuscript and Leo Gordon developed the final experiment pipeline and revised the manuscript. The entire group participated equally in reviewing and revising each of these three steps after individual authors proposed drafts. \\
+\textbf{AI use disclosure.}
+Anthropic Claude (via Claude Code) and OpenAI Codex assisted with experimental code, figures and tables, checks of results and references, and manuscript drafting and editing.
+\end{ack}
+
+{\raggedright
+\begin{thebibliography}{99}
+\bibitem[Bergmeir and Ben\'itez(2012)]{bergmeir2012}
+C.~Bergmeir and J.~M. Ben\'itez. On the use of cross-validation for time series predictor evaluation. \emph{Information Sciences}, 191:192--213, 2012. \href{https://research.monash.edu/en/publications/on-the-use-of-cross-validation-for-time-series-predictor-evaluati/}{Publication record}.
+
+\bibitem[Bianchi et~al.(2021)Bianchi, B\"uchner, and Tamoni]{bianchi2021}
+D.~Bianchi, M.~B\"uchner, and A.~Tamoni. Bond risk premiums with machine learning. \emph{The Review of Financial Studies}, 34(2):1046--1089, 2021. \href{https://wrap.warwick.ac.uk/id/eprint/151797/}{Accepted manuscript}.
+
+\bibitem[Board of Governors of the Federal Reserve System(2020)]{fed2020}
+Board of Governors of the Federal Reserve System. A retrospective on the March 2020 turmoil in Treasury and mortgage-backed securities markets. \emph{Financial Stability Report}, November 2020. \href{https://www.federalreserve.gov/publications/2020-november-financial-stability-report-borrowing.htm}{Federal Reserve}.
+
+\bibitem[Bollerslev(1986)]{bollerslev1986}
+T.~Bollerslev. Generalized autoregressive conditional heteroskedasticity. \emph{Journal of Econometrics}, 31(3):307--327, 1986. \href{https://public.econ.duke.edu/~boller/Published_Papers/joe_86.pdf}{Paper}.
+
+\bibitem[Breiman(2001)]{breiman2001}
+L.~Breiman. Random forests. \emph{Machine Learning}, 45(1):5--32, 2001. \href{https://www.stat.berkeley.edu/~breiman/randomforest2001.pdf}{Author's copy}.
+
+\bibitem[Campbell and Thompson(2008)]{campbell2008}
+J.~Y. Campbell and S.~B. Thompson. Predicting excess stock returns out of sample: Can anything beat the historical average? \emph{The Review of Financial Studies}, 21(4):1509--1531, 2008. \href{https://www.nber.org/papers/w11468}{Working paper}.
+
+\bibitem[Diebold and Li(2006)]{diebold2006}
+F.~X. Diebold and C.~Li. Forecasting the term structure of government bond yields. \emph{Journal of Econometrics}, 130(2):337--364, 2006. \href{https://elearning.unito.it/sme/pluginfile.php/262759/course/section/51114/DieboldLi_JoE06.pdf}{Paper}.
+
+\bibitem[Diebold and Mariano(1995)]{diebold1995}
+F.~X. Diebold and R.~S. Mariano. Comparing predictive accuracy. \emph{Journal of Business \& Economic Statistics}, 13(3):253--263, 1995. \href{https://users.ssc.wisc.edu/~behansen/718/DieboldMariano1995.pdf}{Paper}.
+
+\bibitem[Duffee(2002)]{duffee2002}
+G.~R. Duffee. Term premia and interest rate forecasts in affine models. \emph{The Journal of Finance}, 57(1):405--443, 2002. \href{https://www.econ2.jhu.edu/people/duffee/jf_affine.pdf}{Author's copy}.
+
+\bibitem[Engle(1982)]{engle1982}
+R.~F. Engle. Autoregressive conditional heteroscedasticity with estimates of the variance of United Kingdom inflation. \emph{Econometrica}, 50(4):987--1007, 1982. \href{https://web.pdx.edu/~crkl/ec572/readings/Engle82.pdf}{Paper}.
+
+\bibitem[Gu et~al.(2020)Gu, Kelly, and Xiu]{gu2020}
+S.~Gu, B.~Kelly, and D.~Xiu. Empirical asset pricing via machine learning. \emph{The Review of Financial Studies}, 33(5):2223--2273, 2020. \href{https://www.aqr.com/-/media/AQR/Documents/Journal-Articles/Empirical-Asset-Pricing-in-Machine-Learning.pdf}{Paper}.
+
+\bibitem[Hoerl and Kennard(1970)]{hoerl1970}
+A.~E. Hoerl and R.~W. Kennard. Ridge regression: Biased estimation for nonorthogonal problems. \emph{Technometrics}, 12(1):55--67, 1970. \href{https://homepages.math.uic.edu/~lreyzin/papers/ridge.pdf}{Paper}.
+
+\bibitem[K\"unsch(1989)]{kunsch1989}
+H.~R. K\"unsch. The jackknife and the bootstrap for general stationary observations. \emph{The Annals of Statistics}, 17(3):1217--1241, 1989. \href{https://doi.org/10.1214/aos/1176347265}{DOI}, \href{https://www.researchgate.net/publication/2355926_The_Jackknife_and_the_Bootstrap_for_General_Stationary_Observations}{author's copy}.
+
+\bibitem[Meese and Rogoff(1983)]{meese1983}
+R.~A. Meese and K.~Rogoff. Empirical exchange rate models of the seventies: Do they fit out of sample? \emph{Journal of International Economics}, 14(1--2):3--24, 1983. \href{https://users.ssc.wisc.edu/~behansen/390/MeeseRogoff.pdf}{Paper}.
+
+\bibitem[Politis and Romano(1992)]{politis1992}
+D.~N. Politis and J.~P. Romano. A circular block-resampling procedure for stationary data. In R.~LePage and L.~Billard, editors, \emph{Exploring the Limits of Bootstrap}, pages 263--270. Wiley, 1992. \href{https://purl.stanford.edu/xh812zd4638}{Stanford technical report}.
+
+\bibitem[Tibshirani(1996)]{tibshirani1996}
+R.~Tibshirani. Regression shrinkage and selection via the lasso. \emph{Journal of the Royal Statistical Society: Series B (Methodological)}, 58(1):267--288, 1996. \href{https://www2.stat.duke.edu/courses/Spring06/sta395/tibshirani.pdf}{Published article}.
+
+\bibitem[{U.S. Department of the Treasury}(2026a)]{treasury2020}
+U.S.\ Department of the Treasury. Daily Treasury par yield curve rates, 2020--2023. Accessed November 2026. \href{https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives}{Archive}, \href{https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-2020-2023.csv}{2020--2023 CSV}.
+
+\bibitem[{U.S. Department of the Treasury}(2026b)]{treasury2024}
+U.S.\ Department of the Treasury. Daily Treasury par yield curve rates, 2024 and 2025. Accessed November 2026. \href{https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2024/all?type=daily_treasury_yield_curve\&field_tdr_date_value=2024\&page\&_format=csv}{2024 CSV}, \href{https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2025/all?type=daily_treasury_yield_curve\&field_tdr_date_value=2025\&page\&_format=csv}{2025 CSV}.
+
+\bibitem[Welch and Goyal(2008)]{welch2008}
+I.~Welch and A.~Goyal. A comprehensive look at the empirical performance of equity premium prediction. \emph{The Review of Financial Studies}, 21(4):1455--1508, 2008. \href{https://book.ivo-welch.info/research/journalcopy/2008-rfs.pdf}{Paper}.
+
+\bibitem[White(2000)]{white2000}
+H.~White. A reality check for data snooping. \emph{Econometrica}, 68(5):1097--1126, 2000. \href{https://www.ssc.wisc.edu/~bhansen/718/White2000.pdf}{Published article}.
+\end{thebibliography}
+}
+
+\clearpage
+\appendix
+\section{Search grids}\label{app:grids}
+All tunable models search $p\in\{1,\ldots,5\}$. The 2023 study searches $k\in\{3,5,10,20,40\}$ and breaks exact validation ties by smaller $p$, then smaller $k$. The final study uses $k\in\{3,5,10,20,40,80,160,320\}$, capped by the number of training rows. It evaluates ridge penalties $10^0,10^{0.5},\ldots,10^5$ and lasso penalties $10^{-3},10^{-2.75},\ldots,10^{0.5}$. Forests search minimum leaf sizes $\{10,40,160\}$ and either all $d$ inputs or $\lfloor\sqrt d\rfloor$ inputs per split, removing duplicate configurations. The final study rounds the mean validation RMSE to 12 decimal places for selection, then breaks ties by fewer lags, larger penalty for penalized models, smaller $k$ for $k$NN, or larger leaves and fewer candidate inputs per split for forests.
+
+On standardized inputs, ridge minimizes $\|y-\beta_0-X\beta\|^2+\alpha\|\beta\|_2^2$ and the lasso minimizes $(2n)^{-1}\|y-\beta_0-X\beta\|^2+\alpha\|\beta\|_1$. The validation RMSE of each candidate is recorded in \texttt{results/final\_2020.json}.
+
+\section{Training start sensitivity}\label{app:start}
+The comparison of the 2020 and 2021 training starts uses the same eight validation quarters, 2022\,Q1--2023\,Q4, with settings selected separately for each start. The standard deviation of the paired differences exceeds the absolute mean difference for every fitted model (Table~\ref{tab:start}). The same quarters determine the settings and the reported errors.
+
+\begin{table}[h]
+  \caption{Validation sensitivity to dropping 2020. The first two numeric columns give RMSE for the two training starts. The difference subtracts the 2020-start RMSE from the 2021-start RMSE within quarter. The last column gives paired differences from zero change for each start. Values are means $\pm$ sample standard deviations across the eight common quarters, in bp.}
+  \label{tab:start}
+  \centering
+  \resizebox{\linewidth}{!}{\gentable[\footnotesize]{tab_trainstart}}
+\end{table}
+
+\end{document}
