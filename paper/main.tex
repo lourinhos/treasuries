@@ -34,11 +34,11 @@ One-Day Forecasts of the 10-Year U.S.\ Treasury Yield}
 \maketitle
 
 \begin{center}
-  \small Video (preliminary): \url{https://drive.google.com/file/d/1WyFBp4OCRpzpQU6qJxPCtSiR0vx-CU5R/view?usp=sharing}
+  \small Video: \url{https://drive.google.com/file/d/1WyFBp4OCRpzpQU6qJxPCtSiR0vx-CU5R/view?usp=sharing}
 \end{center}
 
 \begin{abstract}
-Can recent yield changes and yield-curve information reduce one-day-ahead root mean squared error (RMSE) for the 10-year U.S.\ Treasury yield relative to a zero-change forecast in 2024--2025? Linear and nonlinear models are tuned on expanding training windows through 2023. The prespecified primary comparison pairs zero change with a lasso fitted to lagged changes at three maturities, two yield spreads, and recent volatility. Across 499 held-out trading days, the lasso's RMSE is 0.003 basis points (bp) higher, with a 95\% paired block-bootstrap interval of $[-0.017, 0.021]$\,bp. The interval includes zero, and its lower endpoint corresponds to a reduction of about 0.3\% of the benchmark RMSE for this fitted model. The lasso sets all 18 feature coefficients to zero. All seven secondary intervals also include zero.
+Can recent yield changes and yield-curve information reduce one-day-ahead root mean squared error (RMSE) for the 10-year U.S.\ Treasury yield relative to a zero-change forecast in 2024--2025? Linear and nonlinear models are tuned on expanding training windows through 2023. The prespecified primary comparison pairs zero change with a lasso fitted to lagged changes at three maturities, two yield spreads, and recent volatility. Across 499 held-out trading days, the lasso's RMSE is 0.003 basis points (bp) higher, with a 95\% paired block-bootstrap interval of $[-0.017, 0.021]$\,bp. The interval includes zero, and its lower endpoint corresponds to a reduction of about 0.3\% of the benchmark RMSE for this fitted model. The selected lasso sets all 18 feature coefficients to zero but keeps its intercept, so it forecasts a constant 0.24\,bp daily rise rather than exactly zero change. All seven secondary intervals also include zero.
 \end{abstract}
 
 \section{Introduction}
@@ -141,7 +141,7 @@ On average across the twelve quarters, the selected forecasts have slightly high
 \end{figure}
 
 \paragraph{Primary comparison.}
-The pooled lasso difference is $+0.003$\,bp (95\% interval $[-0.017,0.021]$\,bp). The interval includes both a small improvement and a small deterioration, so the result is inconclusive under the pre-specified rule. Its lower endpoint corresponds to about 0.3\% of the benchmark RMSE of 5.338\,bp. The conclusion is consistent for 10- and 30-day blocks, with intervals of $[-0.017,0.022]$ and $[-0.017,0.021]$\,bp. Refitted through 2023, the lasso assigns zero coefficients to all 18 inputs and predicts a constant 0.242\,bp, the mean over its eligible rows.
+The pooled lasso difference is $+0.003$\,bp (95\% interval $[-0.017,0.021]$\,bp). The interval includes both a small improvement and a small deterioration, so the result is inconclusive under the pre-specified rule. Its lower endpoint corresponds to about 0.3\% of the benchmark RMSE of 5.338\,bp. The conclusion is consistent for 10- and 30-day blocks, with intervals of $[-0.017,0.022]$ and $[-0.017,0.021]$\,bp. Refitted through 2023, the lasso assigns zero coefficients to all 18 inputs and predicts a constant 0.242\,bp, the mean over its eligible rows. It is therefore a constant-drift forecast close to the training mean, not the zero-change forecast itself; its paired difference from the training mean is $+0.001$\,bp (95\% interval $[-0.002,0.004]$\,bp).
 
 \begin{table}[t]
   \caption{Results on the 499 held-out days in 2024--2025. RMSE, differences, and intervals are in bp. The seven pooled secondary comparisons each have a 95\% paired interval and a Bonferroni-adjusted interval. Year-specific intervals appear in Figure~\ref{fig:key}.}
@@ -161,14 +161,14 @@ The forest and $k$NN using 10-year lags have the lowest point estimates of $D$, 
 \end{figure}
 
 \section{Discussion and limitations}
-The primary interval describes the fitted lasso on the held-out period. The flexible models were tuned separately for the two input sets, and the linear models differ by input set. Model and tuning choices can therefore influence the comparisons between feature sets.
+The primary interval describes this fitted lasso, estimated through 2023, on the 2024--2025 holdout. It does not show that every lagged-yield method is equivalent to a random walk: other periods, horizons, maturities, inputs, or model classes could perform differently, and the interval is also consistent with improvements of up to about 0.3\% of benchmark RMSE. The flexible models were tuned separately for the two input sets, and the linear models differ by input set. Model and tuning choices can therefore influence the comparisons between feature sets.
 
 Validation RMSE varies more across quarters than across models within a quarter (Figure~\ref{fig:validation}). ARCH and GARCH models \citep{engle1982,bollerslev1986} address a separate forecasting target, conditional volatility.
 
 The test covers two calendar years, one maturity, and one trading-day horizon. The analysis leaves open whether a structural break occurred in 2020 or whether pre-2020 data would improve forecasts. The circular bootstrap preserves dependence within blocks and treats those blocks as exchangeable across the test period, an approximation if volatility shifts. Its intervals condition on the selected fits and exclude training and tuning uncertainty. RMSE measures point forecast accuracy.
 
 \section{Conclusion}
-The 2024--2025 holdout provides no evidence that the models tested reduce one-day-ahead 10-year Treasury yield RMSE relative to zero change. The prespecified lasso uses only its intercept and has $D=+0.003$\,bp with a 95\% interval of $[-0.017,0.021]$\,bp. All secondary intervals also include zero.
+The 2024--2025 holdout provides no evidence that the models tested reduce one-day-ahead 10-year Treasury yield RMSE relative to zero change. The prespecified lasso keeps only its intercept, a constant 0.242\,bp forecast, and has $D=+0.003$\,bp with a 95\% interval of $[-0.017,0.021]$\,bp. All secondary intervals also include zero. These results apply to the selected fits over 2024--2025 and do not establish that lagged yields carry no forecasting information.
 
 \clearpage
 \begin{ack}
